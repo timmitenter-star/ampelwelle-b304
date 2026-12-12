@@ -165,9 +165,11 @@
   function loadSettings() {
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        return Object.assign({ directionMode: 'auto', corridorSync: true }, JSON.parse(raw));
+      }
     } catch (_) {}
-    return { directionMode: 'auto' };
+    return { directionMode: 'auto', corridorSync: true };
   }
 
   function saveSettings(settings) {

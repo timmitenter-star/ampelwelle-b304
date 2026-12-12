@@ -296,6 +296,25 @@
     return { light: best, distance: bestDist };
   }
 
+  /**
+   * Berechnet die vorzeichenbehaftete Zeitverschiebung (in ms, im Bereich [-Zyklus/2, +Zyklus/2]),
+   * um die der anchorTimestamp aller Ampeln im Korridor verschoben werden muss,
+   * wenn diese Ampel genau jetzt auf targetPhase ('green' | 'red') springt.
+   */
+  function computePhaseShiftMs(light, targetPhase, nowMs) {
+    const state = getLightStateAt(light, nowMs);
+    if (!state.known) return 0;
+
+    const targetPosSec = targetPhase === 'green' ? 0 : state.greenSec;
+    let deltaPosSec = targetPosSec - state.posInCycleSec;
+
+    while (deltaPosSec > state.cycleSec / 2) deltaPosSec -= state.cycleSec;
+    while (deltaPosSec < -state.cycleSec / 2) deltaPosSec += state.cycleSec;
+
+    // pos = (now - anchor)/1000 -> um pos um +deltaPosSec zu verschieben, sinkt anchor um deltaPosSec
+    return Math.round(-deltaPosSec * 1000);
+  }
+
   global.AmpelEngine = {
     haversineMeters,
     bearingDegrees,
@@ -303,6 +322,7 @@
     getLightStateAt,
     computeGreenWave,
     getUpcomingLights,
-    getNearestLight
+    getNearestLight,
+    computePhaseShiftMs
   };
 })(window);

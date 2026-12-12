@@ -61,6 +61,7 @@
     gwDetail: document.getElementById('gwDetail'),
     btnHeroSyncGreen: document.getElementById('btnHeroSyncGreen'),
     btnHeroSyncRed: document.getElementById('btnHeroSyncRed'),
+    chkCorridorSync: document.getElementById('chkCorridorSync'),
     heroTemplateHint: document.getElementById('heroTemplateHint'),
     upcomingList: document.getElementById('upcomingList'),
 
@@ -141,6 +142,11 @@
     if (idx === -1) return;
     const now = Date.now();
     const light = lights[idx];
+    const corridorSyncEnabled = settings.corridorSync !== false;
+    const anchorShiftMs = corridorSyncEnabled
+      ? Engine.computePhaseShiftMs(light, phase, now)
+      : 0;
+
     if (phase === 'green') {
       light.anchorTimestamp = now;
     } else {
@@ -148,9 +154,28 @@
     }
     light.isTemplate = false;
     light.lastSyncedAt = now;
+
+    let shiftedOthers = 0;
+    if (corridorSyncEnabled && anchorShiftMs !== 0) {
+      for (const other of lights) {
+        if (other.id !== light.id && other.anchorTimestamp) {
+          other.anchorTimestamp += anchorShiftMs;
+          shiftedOthers++;
+        }
+      }
+    }
+
     Data.saveLights(lights);
     renderAll();
-    showToast(`${light.name}: Jetzt ${phase === 'green' ? 'GRÜN' : 'ROT'} synchronisiert!`);
+
+    const phaseLabel = phase === 'green' ? 'GRÜN' : 'ROT';
+    if (corridorSyncEnabled && shiftedOthers > 0) {
+      const shiftSec = Math.round(-anchorShiftMs / 1000);
+      const sign = shiftSec > 0 ? `+${shiftSec}` : `${shiftSec}`;
+      showToast(`🔗 Block-Sync (${phaseLabel}): Alle ${shiftedOthers + 1} Ampeln um ${sign} s angepasst!`);
+    } else {
+      showToast(`${light.name}: Jetzt ${phaseLabel} synchronisiert!`);
+    }
   }
 
   // ---- GPS Tracker Setup ----
@@ -559,9 +584,19 @@
     });
   });
 
-  // Restore saved direction button state
+  // Restore saved direction button state & corridor sync toggle
   el.dirBtns.forEach((b) => {
     b.classList.toggle('active', b.dataset.dir === (settings.directionMode || 'auto'));
+  });
+  el.chkCorridorSync.checked = settings.corridorSync !== false;
+  el.chkCorridorSync.addEventListener('change', () => {
+    settings.corridorSync = el.chkCorridorSync.checked;
+    Data.saveSettings(settings);
+    showToast(
+      settings.corridorSync
+        ? '🔗 Korridor-Sync aktiv (alle Ampeln ziehen mit)'
+        : 'Einzel-Sync aktiv (nur gewählte Ampel)'
+    );
   });
 
   el.btnToggleSim.addEventListener('click', () => {

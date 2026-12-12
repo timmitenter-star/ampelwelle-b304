@@ -481,6 +481,29 @@ html, body {
 }
 
 /* Sync Row */
+.corridor-sync-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  background: rgba(9, 14, 26, 0.55);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 8px 11px;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
+.corridor-sync-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  margin: 0;
+  flex-shrink: 0;
+}
+
 .sync-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
