@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="AmpelWelle" />
+  <meta name="theme-color" content="#090e1a" />
+  <title>AmpelWelle B304</title>
+
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <script defer src="js/data.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/gps.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Status Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot" id="gpsStatusDot"></span>
+        <div>
+          <h1>AmpelWelle <span class="badge-route">B304</span></h1>
+          <p class="subline" id="gpsStatusText">GPS wird initialisiert…</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button class="chip-btn" id="btnToggleSim" title="Test-Simulation ohne Fahren">
+          <span id="simLabel">Demo</span>
+        </button>
+        <button class="chip-btn" id="btnWakeLock" title="Display wachhalten">
+          <span id="wakeLabel">☀️ Wach</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Alert Banner (HTTPS / GPS warning or Info) -->
+    <div class="banner hidden" id="alertBanner"></div>
+
+    <!-- Main View Container -->
+    <main class="main-content">
+      <!-- TAB 1: FAHRT / GRÜNE WELLE HUD -->
+      <section class="tab-panel active" id="panel-drive">
+        <!-- Direction & Speed Strip -->
+        <div class="hud-telemetry card">
+          <div class="telemetry-speed">
+            <span class="speed-val" id="hudSpeed">0</span>
+            <span class="speed-unit">km/h</span>
+          </div>
+          <div class="direction-switch" role="group" aria-label="Fahrtrichtung">
+            <button class="dir-btn active" data-dir="auto" id="dirAuto">Auto</button>
+            <button class="dir-btn" data-dir="east" id="dirEast">→ Vaterstetten</button>
+            <button class="dir-btn" data-dir="west" id="dirWest">← Waldtrudering</button>
+          </div>
+        </div>
+
+        <!-- Simulation Controls (visible only when Demo mode active) -->
+        <div class="card sim-card hidden" id="simControls">
+          <div class="sim-header">
+            <strong>🧪 Simulations-Modus (B304)</strong>
+            <span class="muted" id="simPosLabel">Waldtrudering</span>
+          </div>
+          <div class="sim-sliders">
+            <label>
+              <span>Tempo: <strong id="simSpeedVal">52</strong> km/h</span>
+              <input type="range" id="simSpeedSlider" min="0" max="80" value="52" />
+            </label>
+            <label>
+              <span>Position entlang B304:</span>
+              <input type="range" id="simPosSlider" min="0" max="1000" value="120" />
+            </label>
+          </div>
+        </div>
+
+        <!-- Primary Next-Traffic-Light Hero Card -->
+        <div class="card hero-light-card" id="heroCard">
+          <div class="hero-top">
+            <div>
+              <span class="eyebrow" id="heroEyebrow">NÄCHSTE AMPEL VORAUS</span>
+              <h2 class="hero-title" id="heroName">Suche Ampel…</h2>
+              <p class="hero-meta" id="heroMeta">—</p>
+            </div>
+            <div class="distance-pill" id="heroDistance">— m</div>
+          </div>
+
+          <!-- Big Countdown & Visual Traffic Light -->
+          <div class="phase-display">
+            <div class="traffic-lamp" id="heroLamp">
+              <span class="lamp red"></span>
+              <span class="lamp yellow"></span>
+              <span class="lamp green"></span>
+            </div>
+            <div class="countdown-box">
+              <div class="phase-label" id="heroPhaseLabel">UNBEKANNT</div>
+              <div class="countdown-time" id="heroCountdown">--<span class="sec-unit">s</span></div>
+              <div class="cycle-progress-track">
+                <div class="cycle-progress-fill" id="heroProgress"></div>
+              </div>
+              <div class="cycle-sub" id="heroCycleInfo">Zyklus: —</div>
+            </div>
+          </div>
+
+          <!-- Green Wave Advice Box -->
+          <div class="green-wave-box" id="greenWaveBox">
+            <div class="gw-icon" id="gwIcon">🌊</div>
+            <div class="gw-text">
+              <div class="gw-headline" id="gwHeadline">Grüne Welle wird berechnet…</div>
+              <div class="gw-detail" id="gwDetail">Bewege dich oder starte den Demo-Modus.</div>
+            </div>
+          </div>
+
+          <!-- 1-Tap Live Sync Buttons -->
+          <div class="sync-row">
+            <button class="sync-btn sync-green" id="btnHeroSyncGreen">
+              ⚡ Jetzt GRÜN (Sync)
+            </button>
+            <button class="sync-btn sync-red" id="btnHeroSyncRed">
+              🔴 Jetzt ROT (Sync)
+            </button>
+          </div>
+          <p class="sync-hint" id="heroTemplateHint">
+            Tipp: Wenn die Phase nicht stimmt, einfach beim Wechsel 1× antippen – ab sofort läuft der Timer synchron.
+          </p>
+        </div>
+
+        <!-- Upcoming Corridor Lights -->
+        <div class="section-header">
+          <h3>Kommende Ampeln (Grüne-Welle-Vorschau)</h3>
+        </div>
+        <div class="upcoming-list" id="upcomingList"></div>
+      </section>
+
+      <!-- TAB 2: MANUELL MESSEN -->
+      <section class="tab-panel" id="panel-record">
+        <div class="card">
+          <h2>⏱️ Ampelphasen manuell erfassen</h2>
+          <p class="muted">
+            Stehst du an einer Ampel (ideal als Beifahrer)? Wähle die Ampel oder lege sie per aktuellem GPS an und tippe beim Umschalten.
+          </p>
+
+          <div class="form-group">
+            <label for="recLightSelect">Ampel auswählen</label>
+            <div class="select-row">
+              <select id="recLightSelect"></select>
+              <button class="secondary-btn" id="btnRecNearest" title="Nächste per GPS wählen">📍 Nächste</button>
+            </div>
+          </div>
+
+          <button class="secondary-btn full-width" id="btnNewLightFromGps">
+            ➕ Neue Ampel an aktuellem GPS-Standort anlegen
+          </button>
+        </div>
+
+        <!-- Big Stopwatch Recorder -->
+        <div class="card recorder-card">
+          <div class="rec-status-row">
+            <span class="rec-badge" id="recStateBadge">Bereit</span>
+            <span class="rec-timer" id="recTimer">0.0 s</span>
+          </div>
+
+          <div class="rec-measured-grid">
+            <div class="measured-pill red-pill">
+              <span>Gemessen ROT</span>
+              <strong id="recMeasuredRed">— s</strong>
+            </div>
+            <div class="measured-pill green-pill">
+              <span>Gemessen GRÜN</span>
+              <strong id="recMeasuredGreen">— s</strong>
+            </div>
+          </div>
+
+          <div class="rec-actions">
+            <button class="big-tap-btn btn-red" id="btnTapRed">
+              🔴 Jetzt ROT
+              <small>Startet Rot-Messung / beendet Grün</small>
+            </button>
+            <button class="big-tap-btn btn-green" id="btnTapGreen">
+              🟢 Jetzt GRÜN
+              <small>Startet Grün-Messung &amp; setzt Sync</small>
+            </button>
+          </div>
+
+          <div class="rec-footer-actions">
+            <button class="secondary-btn" id="btnRecReset">Zurücksetzen</button>
+            <button class="primary-btn" id="btnRecSave" disabled>💾 Zeiten speichern</button>
+          </div>
+        </div>
+
+        <!-- Quick Manual Numeric Edit for Selected Light -->
+        <div class="card">
+          <h3>Schnell-Feinjustierung (Sekunden)</h3>
+          <div class="stepper-grid">
+            <div class="stepper-box">
+              <label>Rot-Dauer (s)</label>
+              <div class="stepper-ctrl">
+                <button class="step-btn" data-step="-1" data-target="recInputRed">−1</button>
+                <input type="number" id="recInputRed" min="5" max="240" value="40" />
+                <button class="step-btn" data-step="1" data-target="recInputRed">+1</button>
+              </div>
+            </div>
+            <div class="stepper-box">
+              <label>Grün-Dauer (s)</label>
+              <div class="stepper-ctrl">
+                <button class="step-btn" data-step="-1" data-target="recInputGreen">−1</button>
+                <input type="number" id="recInputGreen" min="5" max="180" value="30" />
+                <button class="step-btn" data-step="1" data-target="recInputGreen">+1</button>
+              </div>
+            </div>
+          </div>
+          <div class="rec-footer-actions" style="margin-top: 12px;">
+            <button class="secondary-btn" id="btnSetLightGpsHere">📍 Aktuelles GPS hier speichern</button>
+            <button class="primary-btn" id="btnSaveManualDurations">Übernehmen</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: AMPEL-LISTE & B304 KORRIDOR -->
+      <section class="tab-panel" id="panel-lights">
+        <div class="card">
+          <div class="list-header">
+            <div>
+              <h2>📍 B304 Ampeln</h2>
+              <p class="muted">Waldtrudering ↔ Haar ↔ Vaterstetten</p>
+            </div>
+            <button class="primary-btn small" id="btnAddLightModal">➕ Neu</button>
+          </div>
+
+          <!-- Visual Corridor Strip -->
+          <div class="corridor-strip-wrap">
+            <div class="corridor-labels">
+              <span>Waldtrudering</span>
+              <span>Haar</span>
+              <span>Vaterstetten</span>
+            </div>
+            <div class="corridor-track" id="corridorTrack"></div>
+          </div>
+
+          <div class="toolbar-row">
+            <input type="search" id="lightSearch" placeholder="Ampel suchen (z. B. Haar, B471…)" />
+            <select id="lightSort">
+              <option value="route">West → Ost</option>
+              <option value="distance">Nach GPS-Distanz</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="lights-list" id="lightsList"></div>
+
+        <div class="card backup-card">
+          <h3>Datensicherung &amp; Vorlage</h3>
+          <p class="muted">Alle erfassten Ampelzeiten &amp; GPS-Punkte werden lokal auf deinem iPhone gespeichert.</p>
+          <div class="backup-actions">
+            <button class="secondary-btn" id="btnExportJson">⬇️ Export JSON</button>
+            <label class="secondary-btn file-label">
+              ⬆️ Import JSON
+              <input type="file" id="inputImportJson" accept="application/json" hidden />
+            </label>
+            <button class="danger-btn" id="btnResetDefaults">↺ B304-Vorlage zurücksetzen</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation (iOS Style) -->
+    <nav class="tabbar" aria-label="Hauptnavigation">
+      <button class="tab-btn active" data-tab="drive">
+        <span class="tab-icon">🌊</span>
+        <span>Fahrt</span>
+      </button>
+      <button class="tab-btn" data-tab="record">
+        <span class="tab-icon">⏱️</span>
+        <span>Messen</span>
+      </button>
+      <button class="tab-btn" data-tab="lights">
+        <span class="tab-icon">📍</span>
+        <span>Ampeln</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: Add / Edit Traffic Light -->
+  <div class="modal-backdrop hidden" id="editModal">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="modalTitle">Ampel bearbeiten</h3>
+        <button class="close-btn" id="btnCloseModal" aria-label="Schließen">✕</button>
+      </div>
+      <form id="editLightForm">
+        <input type="hidden" id="editId" />
+        <div class="form-group">
+          <label for="editName">Name / Kreuzung</label>
+          <input type="text" id="editName" required placeholder="z. B. Wasserburger / Kameruner Str." />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editRed">Rot-Dauer (s)</label>
+            <input type="number" id="editRed" min="5" max="240" required />
+          </div>
+          <div class="form-group">
+            <label for="editGreen">Grün-Dauer (s)</label>
+            <input type="number" id="editGreen" min="5" max="180" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editSpeedLimit">Tempolimit (km/h)</label>
+            <input type="number" id="editSpeedLimit" min="20" max="100" step="10" required />
+          </div>
+          <div class="form-group">
+            <label for="editDirection">Richtung</label>
+            <select id="editDirection">
+              <option value="both">Beide Richtungen</option>
+              <option value="east">Nur → Vaterstetten (Ost)</option>
+              <option value="west">Nur → Waldtrudering (West)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editLat">Breitengrad (Lat)</label>
+            <input type="number" id="editLat" step="0.000001" required />
+          </div>
+          <div class="form-group">
+            <label for="editLon">Längengrad (Lon)</label>
+            <input type="number" id="editLon" step="0.000001" required />
+          </div>
+        </div>
+        <button type="button" class="secondary-btn full-width" id="btnModalFillGps">
+          📍 Aktuelle GPS-Position eintragen
+        </button>
+        <div class="form-group" style="margin-top: 10px;">
+          <label for="editNotes">Notiz (optional)</label>
+          <input type="text" id="editNotes" placeholder="z. B. Berufsverkehr länger Rot" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="danger-btn hidden" id="btnDeleteLight">Löschen</button>
+          <button type="submit" class="primary-btn">Speichern</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast"></div>
+</body>
+</html>
