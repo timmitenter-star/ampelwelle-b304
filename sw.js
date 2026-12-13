@@ -1,13 +1,13 @@
-const CACHE_NAME = 'ampelwelle-b304-v4';
+const CACHE_NAME = 'ampelwelle-b304-v5';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=5',
   './manifest.json',
-  './js/data.js',
-  './js/engine.js',
-  './js/gps.js',
-  './js/app.js',
+  './js/data.js?v=5',
+  './js/engine.js?v=5',
+  './js/gps.js?v=5',
+  './js/app.js?v=5',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
