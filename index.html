@@ -55,7 +55,7 @@
           <div class="direction-switch" role="group" aria-label="Fahrtrichtung">
             <button class="dir-btn active" data-dir="auto" id="dirAuto">Auto</button>
             <button class="dir-btn" data-dir="east" id="dirEast">→ Vaterstetten</button>
-            <button class="dir-btn" data-dir="west" id="dirWest">← Waldtrudering</button>
+            <button class="dir-btn" data-dir="west" id="dirWest">← München</button>
           </div>
         </div>
 
@@ -152,6 +152,15 @@
             <div class="select-row">
               <select id="recLightSelect"></select>
               <button class="secondary-btn" id="btnRecNearest" title="Nächste per GPS wählen">📍 Nächste</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Fahrtrichtung für diese Messung</label>
+            <div class="rec-dir-switch" role="group" aria-label="Mess-Richtung">
+              <button type="button" class="rec-dir-btn active" data-rec-dir="east">→ Vaterstetten</button>
+              <button type="button" class="rec-dir-btn" data-rec-dir="west">← München</button>
+              <button type="button" class="rec-dir-btn" data-rec-dir="both">Beide gleich</button>
             </div>
           </div>
 
@@ -273,7 +282,7 @@
     <!-- Bottom Tab Navigation (iOS Style) -->
     <nav class="tabbar" aria-label="Hauptnavigation">
       <button class="tab-btn active" data-tab="drive">
-        <span class="tab-icon">🌊</span>
+        <span class="tab-icon">🚗</span>
         <span>Fahrt</span>
       </button>
       <button class="tab-btn" data-tab="record">
@@ -281,7 +290,7 @@
         <span>Messen</span>
       </button>
       <button class="tab-btn" data-tab="lights">
-        <span class="tab-icon">📍</span>
+        <span class="tab-icon">🚦</span>
         <span>Ampeln</span>
       </button>
     </nav>
@@ -302,12 +311,22 @@
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="editRed">Rot-Dauer (s)</label>
+            <label for="editRed">→ Vaterstetten: Rot (s)</label>
             <input type="number" id="editRed" min="5" max="240" required />
           </div>
           <div class="form-group">
-            <label for="editGreen">Grün-Dauer (s)</label>
+            <label for="editGreen">→ Vaterstetten: Grün (s)</label>
             <input type="number" id="editGreen" min="5" max="180" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editRedWest">← München: Rot (s)</label>
+            <input type="number" id="editRedWest" min="5" max="240" required />
+          </div>
+          <div class="form-group">
+            <label for="editGreenWest">← München: Grün (s)</label>
+            <input type="number" id="editGreenWest" min="5" max="180" required />
           </div>
         </div>
         <div class="form-row">
@@ -320,7 +339,7 @@
             <select id="editDirection">
               <option value="both">Beide Richtungen</option>
               <option value="east">Nur → Vaterstetten (Ost)</option>
-              <option value="west">Nur → Waldtrudering (West)</option>
+              <option value="west">Nur ← München (West)</option>
             </select>
           </div>
         </div>

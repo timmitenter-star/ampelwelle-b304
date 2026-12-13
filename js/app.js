@@ -20,6 +20,7 @@
 
   // Manueller Stoppuhr-Zustand
   const recorder = {
+    direction: 'east', // 'east' | 'west' | 'both'
     activePhase: null, // 'red' | 'green' | null
     phaseStartMs: 0,
     measuredRedSec: null,
@@ -66,6 +67,7 @@
     upcomingList: document.getElementById('upcomingList'),
 
     recLightSelect: document.getElementById('recLightSelect'),
+    recDirBtns: document.querySelectorAll('.rec-dir-btn'),
     btnRecNearest: document.getElementById('btnRecNearest'),
     btnNewLightFromGps: document.getElementById('btnNewLightFromGps'),
     recStateBadge: document.getElementById('recStateBadge'),
@@ -98,6 +100,8 @@
     editName: document.getElementById('editName'),
     editRed: document.getElementById('editRed'),
     editGreen: document.getElementById('editGreen'),
+    editRedWest: document.getElementById('editRedWest'),
+    editGreenWest: document.getElementById('editGreenWest'),
     editSpeedLimit: document.getElementById('editSpeedLimit'),
     editDirection: document.getElementById('editDirection'),
     editLat: document.getElementById('editLat'),
@@ -137,30 +141,57 @@
     return `${Math.round(meters)} m`;
   }
 
+  function ensureLightPhases(light) {
+    if (!light.phases) {
+      light.phases = {
+        east: {
+          redSec: Number(light.redSec) || 40,
+          greenSec: Number(light.greenSec) || 30,
+          anchorTimestamp: light.anchorTimestamp || null
+        },
+        west: {
+          redSec: Number(light.redSec) || 40,
+          greenSec: Number(light.greenSec) || 30,
+          anchorTimestamp: light.anchorTimestamp || null
+        }
+      };
+    }
+    return light.phases;
+  }
+
   function syncLightNow(lightId, phase) {
     const idx = lights.findIndex((l) => l.id === lightId);
     if (idx === -1) return;
     const now = Date.now();
     const light = lights[idx];
+    const activeDir = getActiveDirection();
+    const phases = ensureLightPhases(light);
+    const dirPhase = phases[activeDir];
     const corridorSyncEnabled = settings.corridorSync !== false;
     const anchorShiftMs = corridorSyncEnabled
-      ? Engine.computePhaseShiftMs(light, phase, now)
+      ? Engine.computePhaseShiftMs(light, phase, now, activeDir)
       : 0;
 
-    if (phase === 'green') {
-      light.anchorTimestamp = now;
-    } else {
-      light.anchorTimestamp = now - (Number(light.greenSec) || 30) * 1000;
-    }
+    const newAnchor = phase === 'green'
+      ? now
+      : now - (Number(dirPhase.greenSec) || 30) * 1000;
+
+    dirPhase.anchorTimestamp = newAnchor;
+    light.anchorTimestamp = newAnchor;
     light.isTemplate = false;
     light.lastSyncedAt = now;
 
     let shiftedOthers = 0;
     if (corridorSyncEnabled && anchorShiftMs !== 0) {
       for (const other of lights) {
-        if (other.id !== light.id && other.anchorTimestamp) {
-          other.anchorTimestamp += anchorShiftMs;
-          shiftedOthers++;
+        if (other.id !== light.id) {
+          const otherPhases = ensureLightPhases(other);
+          const targetOther = otherPhases[activeDir];
+          if (targetOther.anchorTimestamp) {
+            targetOther.anchorTimestamp += anchorShiftMs;
+            if (activeDir === 'east') other.anchorTimestamp = targetOther.anchorTimestamp;
+            shiftedOthers++;
+          }
         }
       }
     }
@@ -226,8 +257,8 @@
     const light = primary.light;
     currentHeroLightId = light.id;
 
-    const state = Engine.getLightStateAt(light, now);
-    const gw = Engine.computeGreenWave(light, primary.distance ?? 200, gpsState.speedKmh || 0, now);
+    const state = Engine.getLightStateAt(light, now, activeDir);
+    const gw = Engine.computeGreenWave(light, primary.distance ?? 200, gpsState.speedKmh || 0, now, activeDir);
 
     el.heroEyebrow.textContent = primary.distance !== null && primary.distance <= 35
       ? 'AKTUELLE AMPEL'
@@ -288,10 +319,10 @@
     el.upcomingList.innerHTML = '';
     for (const item of nextOnes) {
       const l = item.light;
-      const st = Engine.getLightStateAt(l, now);
+      const st = Engine.getLightStateAt(l, now, activeDir);
       const speedEval = gpsState.speedKmh >= 8 ? gpsState.speedKmh : (l.speedLimitKmh || 50);
       const etaSec = item.distance !== null ? Math.round(item.distance / (speedEval / 3.6)) : null;
-      const arrSt = etaSec !== null ? Engine.getLightStateAt(l, now + etaSec * 1000) : null;
+      const arrSt = etaSec !== null ? Engine.getLightStateAt(l, now + etaSec * 1000, activeDir) : null;
 
       const row = document.createElement('div');
       row.className = 'upcoming-item';
@@ -322,6 +353,7 @@
   // ---- Rendering: Corridor Strip & Ampel-Liste ----
   function renderCorridorStrip() {
     const now = Date.now();
+    const activeDir = getActiveDirection();
     const minLon = 11.662;
     const maxLon = 11.850;
     const track = el.corridorTrack;
@@ -329,7 +361,7 @@
 
     for (const l of lights) {
       const pct = Math.max(3, Math.min(97, ((l.lon - minLon) / (maxLon - minLon)) * 100));
-      const st = Engine.getLightStateAt(l, now);
+      const st = Engine.getLightStateAt(l, now, activeDir);
       const dot = document.createElement('span');
       dot.className = `corridor-dot ${st.known ? st.phase : 'red'}`;
       dot.style.left = `${pct}%`;
@@ -373,10 +405,18 @@
     }
 
     const now = Date.now();
+    const activeDir = getActiveDirection();
     el.lightsList.innerHTML = '';
 
     for (const { light, distance } of items) {
-      const st = Engine.getLightStateAt(light, now);
+      const st = Engine.getLightStateAt(light, now, activeDir);
+      const tEast = Engine.getDirectionalTiming(light, 'east');
+      const tWest = Engine.getDirectionalTiming(light, 'west');
+      const sameDurations = tEast.redSec === tWest.redSec && tEast.greenSec === tWest.greenSec;
+      const timingSummary = sameDurations
+        ? `Rot ${tEast.redSec}s / Grün ${tEast.greenSec}s`
+        : `→ ${tEast.redSec}/${tEast.greenSec}s · ← ${tWest.redSec}/${tWest.greenSec}s`;
+
       const card = document.createElement('div');
       card.className = 'light-card';
 
@@ -393,7 +433,7 @@
               ${light.isTemplate ? '<span class="template-tag">Vorlage</span>' : ''}
             </div>
             <div class="light-card-meta">
-              ${escapeHtml(light.area || 'B304')} · Rot ${light.redSec}s / Grün ${light.greenSec}s · ${light.speedLimitKmh || 50} km/h
+              ${escapeHtml(light.area || 'B304')} · ${timingSummary} · ${light.speedLimitKmh || 50} km/h
               ${distance !== null ? ` · ${formatDist(distance)}` : ''}
             </div>
           </div>
@@ -428,8 +468,10 @@
   function syncRecorderInputsWithSelection() {
     const light = lights.find((l) => l.id === el.recLightSelect.value);
     if (!light) return;
-    el.recInputRed.value = light.redSec;
-    el.recInputGreen.value = light.greenSec;
+    const dir = recorder.direction === 'west' ? 'west' : 'east';
+    const timing = Engine.getDirectionalTiming(light, dir);
+    el.recInputRed.value = timing.redSec;
+    el.recInputGreen.value = timing.greenSec;
   }
 
   function renderAll() {
@@ -493,11 +535,15 @@
   // ---- Modal Logic ----
   function openEditModal(light) {
     if (light) {
+      const tEast = Engine.getDirectionalTiming(light, 'east');
+      const tWest = Engine.getDirectionalTiming(light, 'west');
       el.modalTitle.textContent = 'Ampel bearbeiten';
       el.editId.value = light.id;
       el.editName.value = light.name;
-      el.editRed.value = light.redSec;
-      el.editGreen.value = light.greenSec;
+      el.editRed.value = tEast.redSec;
+      el.editGreen.value = tEast.greenSec;
+      el.editRedWest.value = tWest.redSec;
+      el.editGreenWest.value = tWest.greenSec;
       el.editSpeedLimit.value = light.speedLimitKmh || 50;
       el.editDirection.value = light.direction || 'both';
       el.editLat.value = light.lat;
@@ -510,6 +556,8 @@
       el.editName.value = '';
       el.editRed.value = 40;
       el.editGreen.value = 30;
+      el.editRedWest.value = 40;
+      el.editGreenWest.value = 30;
       el.editSpeedLimit.value = 50;
       el.editDirection.value = 'both';
       el.editLat.value = gpsState.lat !== null ? gpsState.lat.toFixed(6) : '48.109500';
@@ -666,6 +714,28 @@
   // Recorder controls
   el.recLightSelect.addEventListener('change', syncRecorderInputsWithSelection);
 
+  el.recDirBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      el.recDirBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      recorder.direction = btn.dataset.recDir;
+      syncRecorderInputsWithSelection();
+    });
+  });
+
+  function applyDirectionDurations(light, dirMode, redSec, greenSec, anchorMs) {
+    const phases = ensureLightPhases(light);
+    const dirs = dirMode === 'both' ? ['east', 'west'] : [dirMode];
+    for (const d of dirs) {
+      if (redSec !== null) phases[d].redSec = redSec;
+      if (greenSec !== null) phases[d].greenSec = greenSec;
+      if (anchorMs !== null) phases[d].anchorTimestamp = anchorMs;
+    }
+    light.redSec = phases.east.redSec;
+    light.greenSec = phases.east.greenSec;
+    if (phases.east.anchorTimestamp) light.anchorTimestamp = phases.east.anchorTimestamp;
+  }
+
   el.btnRecNearest.addEventListener('click', () => {
     const userPos = gpsState.lat !== null ? { lat: gpsState.lat, lon: gpsState.lon } : null;
     const nearest = Engine.getNearestLight(lights, userPos);
@@ -687,18 +757,26 @@
   el.btnRecSave.addEventListener('click', () => {
     const light = lights.find((l) => l.id === el.recLightSelect.value);
     if (!light) return;
-    if (recorder.measuredRedSec !== null) light.redSec = recorder.measuredRedSec;
-    if (recorder.measuredGreenSec !== null) light.greenSec = recorder.measuredGreenSec;
+    const redVal = recorder.measuredRedSec !== null ? recorder.measuredRedSec : null;
+    const greenVal = recorder.measuredGreenSec !== null ? recorder.measuredGreenSec : null;
+    const dirForAnchor = recorder.direction === 'west' ? 'west' : 'east';
+    const currentTiming = Engine.getDirectionalTiming(light, dirForAnchor);
+    const effectiveGreen = greenVal !== null ? greenVal : currentTiming.greenSec;
+
+    let anchorMs = null;
     if (recorder.anchorGreenMs !== null) {
-      light.anchorTimestamp = recorder.anchorGreenMs;
+      anchorMs = recorder.anchorGreenMs;
     } else if (recorder.activePhase === 'red') {
-      light.anchorTimestamp = recorder.phaseStartMs - light.greenSec * 1000;
+      anchorMs = recorder.phaseStartMs - effectiveGreen * 1000;
     }
+
+    applyDirectionDurations(light, recorder.direction, redVal, greenVal, anchorMs);
     light.isTemplate = false;
     Data.saveLights(lights);
     resetRecorder();
     renderAll();
-    showToast(`${light.name}: Gemessene Zeiten gespeichert & synchronisiert!`);
+    const dirLabel = recorder.direction === 'east' ? '→ Vaterstetten' : recorder.direction === 'west' ? '← München' : 'Beide Richtungen';
+    showToast(`${light.name} (${dirLabel}): Gemessene Zeiten gespeichert!`);
   });
 
   document.querySelectorAll('.step-btn').forEach((btn) => {
@@ -712,12 +790,14 @@
   el.btnSaveManualDurations.addEventListener('click', () => {
     const light = lights.find((l) => l.id === el.recLightSelect.value);
     if (!light) return;
-    light.redSec = Math.max(5, Math.min(240, Number(el.recInputRed.value) || 40));
-    light.greenSec = Math.max(5, Math.min(180, Number(el.recInputGreen.value) || 30));
+    const redSec = Math.max(5, Math.min(240, Number(el.recInputRed.value) || 40));
+    const greenSec = Math.max(5, Math.min(180, Number(el.recInputGreen.value) || 30));
+    applyDirectionDurations(light, recorder.direction, redSec, greenSec, null);
     light.isTemplate = false;
     Data.saveLights(lights);
     renderAll();
-    showToast(`${light.name}: ${light.redSec}s Rot / ${light.greenSec}s Grün gespeichert.`);
+    const dirLabel = recorder.direction === 'east' ? '→ Vaterstetten' : recorder.direction === 'west' ? '← München' : 'Beide Richtungen';
+    showToast(`${light.name} (${dirLabel}): ${redSec}s Rot / ${greenSec}s Grün gespeichert.`);
   });
 
   el.btnSetLightGpsHere.addEventListener('click', () => {
@@ -754,10 +834,15 @@
   el.editLightForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = el.editId.value;
+    const eastRed = Math.max(5, Number(el.editRed.value) || 40);
+    const eastGreen = Math.max(5, Number(el.editGreen.value) || 30);
+    const westRed = Math.max(5, Number(el.editRedWest.value) || eastRed);
+    const westGreen = Math.max(5, Number(el.editGreenWest.value) || eastGreen);
+
     const payload = {
       name: el.editName.value.trim(),
-      redSec: Math.max(5, Number(el.editRed.value) || 40),
-      greenSec: Math.max(5, Number(el.editGreen.value) || 30),
+      redSec: eastRed,
+      greenSec: eastGreen,
       speedLimitKmh: Math.max(20, Number(el.editSpeedLimit.value) || 50),
       direction: el.editDirection.value,
       lat: Number(el.editLat.value),
@@ -768,13 +853,25 @@
 
     if (id) {
       const existing = lights.find((l) => l.id === id);
-      if (existing) Object.assign(existing, payload);
+      if (existing) {
+        Object.assign(existing, payload);
+        const phases = ensureLightPhases(existing);
+        phases.east.redSec = eastRed;
+        phases.east.greenSec = eastGreen;
+        phases.west.redSec = westRed;
+        phases.west.greenSec = westGreen;
+      }
       showToast('Ampel aktualisiert.');
     } else {
+      const now = Date.now();
       lights.push({
-        id: `custom-${Date.now()}`,
+        id: `custom-${now}`,
         area: 'B304 / Eigene',
-        anchorTimestamp: Date.now(),
+        anchorTimestamp: now,
+        phases: {
+          east: { redSec: eastRed, greenSec: eastGreen, anchorTimestamp: now },
+          west: { redSec: westRed, greenSec: westGreen, anchorTimestamp: now }
+        },
         ...payload
       });
       showToast('Neue Ampel angelegt!');

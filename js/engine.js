@@ -43,14 +43,35 @@
   }
 
   /**
-   * Berechnet aktuellen Status (rot/gelb/grün) einer Ampel zu Zeitstempel tMs.
+   * Liefert Rot-/Grün-Zeiten und Anker-Zeitstempel für eine Richtung ('east' | 'west').
    */
-  function getLightStateAt(light, tMs) {
-    const greenSec = Math.max(1, Number(light.greenSec) || 30);
-    const redSec = Math.max(1, Number(light.redSec) || 40);
+  function getDirectionalTiming(light, dir) {
+    const d = dir === 'west' ? 'west' : 'east';
+    const p = light.phases && light.phases[d];
+    if (p) {
+      return {
+        greenSec: Math.max(1, Number(p.greenSec) || Number(light.greenSec) || 30),
+        redSec: Math.max(1, Number(p.redSec) || Number(light.redSec) || 40),
+        anchorTimestamp: p.anchorTimestamp !== undefined ? p.anchorTimestamp : light.anchorTimestamp
+      };
+    }
+    return {
+      greenSec: Math.max(1, Number(light.greenSec) || 30),
+      redSec: Math.max(1, Number(light.redSec) || 40),
+      anchorTimestamp: light.anchorTimestamp
+    };
+  }
+
+  /**
+   * Berechnet aktuellen Status (rot/gelb/grün) einer Ampel zu Zeitstempel tMs für Richtung dir.
+   */
+  function getLightStateAt(light, tMs, dir) {
+    const timing = getDirectionalTiming(light, dir);
+    const greenSec = timing.greenSec;
+    const redSec = timing.redSec;
     const cycleSec = greenSec + redSec;
 
-    if (!light.anchorTimestamp) {
+    if (!timing.anchorTimestamp) {
       return {
         known: false,
         phase: 'unknown',
@@ -63,7 +84,7 @@
       };
     }
 
-    const elapsedSec = (tMs - light.anchorTimestamp) / 1000;
+    const elapsedSec = (tMs - timing.anchorTimestamp) / 1000;
     const pos = ((elapsedSec % cycleSec) + cycleSec) % cycleSec;
 
     if (pos < greenSec) {
@@ -99,8 +120,8 @@
   /**
    * Berechnet Empfehlung für die Grüne Welle zur nächsten Ampel.
    */
-  function computeGreenWave(light, distMeters, currentSpeedKmh, nowMs) {
-    const stateNow = getLightStateAt(light, nowMs);
+  function computeGreenWave(light, distMeters, currentSpeedKmh, nowMs, dir) {
+    const stateNow = getLightStateAt(light, nowMs, dir);
     if (!stateNow.known) {
       return {
         status: 'unknown',
@@ -133,7 +154,7 @@
     const moving = currentSpeedKmh >= 8;
     const evalSpeed = moving ? currentSpeedKmh : Math.min(vMax, 50);
     const etaSec = distMeters / (evalSpeed / 3.6);
-    const stateAtArrival = getLightStateAt(light, nowMs + etaSec * 1000);
+    const stateAtArrival = getLightStateAt(light, nowMs + etaSec * 1000, dir);
 
     // Berechne zukünftige Grün-Fenster ab jetzt [wStart, wEnd] in Sekunden
     const { posInCycleSec, greenSec, cycleSec } = stateNow;
@@ -301,8 +322,8 @@
    * um die der anchorTimestamp aller Ampeln im Korridor verschoben werden muss,
    * wenn diese Ampel genau jetzt auf targetPhase ('green' | 'red') springt.
    */
-  function computePhaseShiftMs(light, targetPhase, nowMs) {
-    const state = getLightStateAt(light, nowMs);
+  function computePhaseShiftMs(light, targetPhase, nowMs, dir) {
+    const state = getLightStateAt(light, nowMs, dir);
     if (!state.known) return 0;
 
     const targetPosSec = targetPhase === 'green' ? 0 : state.greenSec;
@@ -319,6 +340,7 @@
     haversineMeters,
     bearingDegrees,
     detectCorridorDirection,
+    getDirectionalTiming,
     getLightStateAt,
     computeGreenWave,
     getUpcomingLights,

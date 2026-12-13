@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ampelwelle-b304-v2';
+const CACHE_NAME = 'ampelwelle-b304-v3';
 const ASSETS = [
   './',
   './index.html',

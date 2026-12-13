@@ -667,6 +667,32 @@ select {
   flex: 1;
 }
 
+.rec-dir-switch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.rec-dir-btn {
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rec-dir-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .primary-btn,
 .secondary-btn,
 .danger-btn {
